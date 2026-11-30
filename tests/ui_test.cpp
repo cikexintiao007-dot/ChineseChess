@@ -35,6 +35,7 @@
 #include "ui/GamePages.h"
 #include "game/GameSession.h"
 #include "game/PlayerProfiles.h"
+#include "ui/AccountDialog.h"
 #include <QTabWidget>
 #include <QSlider>
 #include <QTableWidget>
@@ -282,6 +283,111 @@ void verifySwapChallenge(ChooseMainWindow &menu)
     require(compared, "side-by-side replays did not load or seek independently");
     game->close();
     require(QTest::qWaitFor([&] { return menu.isVisible(); }, 1000), "swap challenge did not return to menu");
+}
+
+void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QString &output)
+{
+    const QString username = QStringLiteral("ChessFan");
+    const QString password = QStringLiteral("test-账号-2026");
+    const QString nickname = QStringLiteral("新棋手");
+    QVector<PlayerProfile> legacyProfiles;
+    require(PlayerProfiles::load(legacyProfiles) && !legacyProfiles.isEmpty(), "legacy profiles missing");
+    const auto legacyMatchCount = PlayerProfiles::ratedMatches(legacyProfiles).size();
+    auto *accountButton = menu.findChild<QPushButton *>("menuAccountButton");
+    auto *accountName = menu.findChild<QLabel *>("menuAccountName");
+    require(accountButton && accountName && accountName->text() == QStringLiteral("访客"),
+            "lobby did not start as guest");
+
+    bool mismatchRejected = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *dialog = menu.findChild<QDialog *>("accountDialog");
+        if (!dialog) return;
+        auto *user = dialog->findChild<QLineEdit *>("accountUsername");
+        auto *secret = dialog->findChild<QLineEdit *>("accountPassword");
+        auto *confirm = dialog->findChild<QLineEdit *>("accountConfirmation");
+        auto *submit = dialog->findChild<QPushButton *>("accountSubmit");
+        auto *status = dialog->findChild<QLabel *>("accountStatus");
+        dialog->grab().save(output + "account-login.png");
+        dialog->findChild<QPushButton *>("accountSwitchMode")->click();
+        dialog->grab().save(output + "account-register.png");
+        user->setText(username);
+        secret->setText(password);
+        confirm->setText(password + 'x');
+        submit->click();
+        mismatchRejected = dialog->isVisible() && confirm->isVisible()
+            && status->text().contains(QStringLiteral("不一致")) && secret->echoMode() == QLineEdit::Password;
+        confirm->setText(password);
+        dialog->findChild<QLineEdit *>("accountNickname")->setText(nickname);
+        submit->click();
+    });
+    accountButton->click();
+    require(mismatchRejected, "mismatched password confirmation was not reported");
+    require(accountName->text().contains(nickname) && accountButton->text() == QStringLiteral("退出登录"),
+            "registration did not sign in");
+
+    QVector<PlayerProfile> profiles;
+    require(PlayerProfiles::load(profiles) && profiles.size() == legacyProfiles.size() + 1
+                && profiles.last().registered
+                && std::equal(legacyProfiles.cbegin(), legacyProfiles.cend(), profiles.cbegin(),
+                              [](const PlayerProfile &before, const PlayerProfile &after) { return before.id == after.id; })
+                && PlayerProfiles::ratedMatches(profiles).size() == legacyMatchCount,
+            "registration did not preserve legacy profiles and match history");
+    auto registered = profiles.last();
+    bool selectedAccount = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *dialog = menu.findChild<QDialog *>("matchSetupPage");
+        if (!dialog) return;
+        auto *red = dialog->findChild<QComboBox *>("matchRedProfile");
+        selectedAccount = red->currentData().toString() == registered.id;
+        dialog->reject();
+    });
+    localMode->click();
+    require(selectedAccount, "local match did not preselect the signed-in player");
+
+    registered.name = QStringLiteral("棋友新名");
+    QString error;
+    require(!PlayerProfiles::save(registered, &error) &&
+                PlayerProfiles::save(registered, &error, registered.id),
+            "editing a registered profile did not require its session");
+    PlayerProfile duplicate;
+    require(!PlayerProfiles::registerAccount(username.toLower(), password, QStringLiteral("不同昵称"), duplicate, &error)
+                && error.contains(QStringLiteral("已被注册")), "case-insensitive duplicate username accepted");
+    QFile profilesFile(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("players.json"));
+    require(profilesFile.open(QIODevice::ReadOnly), "account data was not saved");
+    const auto stored = profilesFile.readAll();
+    profilesFile.close();
+    require(!stored.contains(password.toUtf8()), "plaintext password reached the account store");
+
+    accountButton->click();
+    require(accountName->text() == QStringLiteral("访客"), "logout did not clear the session");
+    bool wrongPasswordRejected = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *dialog = menu.findChild<QDialog *>("accountDialog");
+        if (!dialog) return;
+        auto *submit = dialog->findChild<QPushButton *>("accountSubmit");
+        auto *secret = dialog->findChild<QLineEdit *>("accountPassword");
+        auto *status = dialog->findChild<QLabel *>("accountStatus");
+        dialog->findChild<QLineEdit *>("accountUsername")->setText(username.toLower());
+        secret->setText(QStringLiteral("wrong-password"));
+        submit->click();
+        wrongPasswordRejected = QTest::qWaitFor([&] {
+            return status->text() == QStringLiteral("用户名或密码错误。");
+        }, 5000);
+        secret->setText(password);
+        submit->click();
+    });
+    accountButton->click();
+    require(wrongPasswordRejected && accountName->text().contains(registered.name)
+                && accountButton->text() == QStringLiteral("退出登录"), "stored credentials failed to sign in");
+    accountButton->click();
+
+    PlayerProfile guest = registered;
+    QTimer::singleShot(0, &menu, [] {
+        auto *dialog = QApplication::activeModalWidget();
+        if (dialog) dialog->findChild<QPushButton *>("accountGuest")->click();
+    });
+    require(chooseAccount(nullptr, guest) && guest.id.isEmpty(), "startup guest option did not clear identity");
+    std::cout << "PASS registration, credential validation, legacy profiles, match identity and logout" << std::endl;
 }
 
 void verifyPlayerRanking(ChooseMainWindow &menu, QPushButton *localMode)
@@ -843,6 +949,7 @@ int main(int argc, char **argv)
         verifyTimedMatch(menu, modeButtons[0], output);
         verifySwapChallenge(menu);
         verifyPlayerRanking(menu, modeButtons[0]);
+        verifyAccountFlow(menu, modeButtons[0], output);
         QTimer chooseDefaults;
         QObject::connect(&chooseDefaults, &QTimer::timeout, [&output]() {
             if (auto *page = QApplication::activeModalWidget()) {

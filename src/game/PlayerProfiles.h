@@ -11,6 +11,7 @@ struct PlayerProfile
     QString id;
     QString name;
     QString avatar;
+    bool registered = false;
     QString displayName() const;
 };
 
@@ -35,8 +36,14 @@ struct PlayerStanding
 
 namespace PlayerProfiles {
 QStringList avatars();
+constexpr int usernameLimit = 24;
+constexpr int passwordMinimum = 8;
+constexpr int passwordLimit = 128;
 bool load(QVector<PlayerProfile> &profiles, QString *error = nullptr);
-bool save(PlayerProfile &profile, QString *error = nullptr);
+bool save(PlayerProfile &profile, QString *error = nullptr, const QString &signedInId = {});
+bool registerAccount(const QString &username, const QString &password, const QString &nickname,
+                     PlayerProfile &profile, QString *error = nullptr);
+bool authenticate(const QString &username, const QString &password, PlayerProfile &profile, QString *error = nullptr);
 QVector<PlayerMatch> ratedMatches(const QVector<PlayerProfile> &profiles);
 QVector<PlayerStanding> standings(const QVector<PlayerProfile> &profiles, const QVector<PlayerMatch> &matches);
 }

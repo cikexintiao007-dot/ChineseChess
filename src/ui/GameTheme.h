@@ -123,12 +123,22 @@ inline void applyGameTheme(QApplication& application)
             padding: 12px 22px; border: 1px solid #bc996d;
         }
         QDialog#gameMenu > QPushButton:focus { border: 1px solid #974a2d; }
+        QDialog#accountDialog QPushButton#accountSubmit {
+            background: #8e482c; color: #fff7e9; font-weight: 700;
+            padding: 10px 12px;
+        }
+        QDialog#accountDialog QPushButton#accountSubmit:hover { background: #743a24; }
+        QDialog#accountDialog QPushButton#accountSubmit:focus { border: 2px solid #5a301b; }
+        QDialog#accountDialog QPushButton#accountSubmit:disabled { background: #eee2ce; color: #755b42; }
         QDialog#gameMenu > QPushButton#menuContinueButton:enabled {
             background: #8e482c; color: #fff7e9; padding: 8px;
         }
+        QDialog#gameMenu > QPushButton#menuContinueButton,
         QDialog#gameMenu > QPushButton#menuOpenRecordButton,
         QDialog#gameMenu > QPushButton#menuSetupButton,
         QDialog#gameMenu > QPushButton#menuGuideButton,
+        QDialog#gameMenu > QPushButton#menuSwapPuzzleButton,
+        QDialog#gameMenu > QPushButton#menuPlayersButton,
         QDialog#gameMenu > QPushButton#menuSettingsButton { font-size: 14px; padding: 8px; }
         QDialog#positionEditor QPushButton[pieceSide] { padding: 5px 7px; font-size: 17px; }
         QDialog#positionEditor QPushButton[pieceSide="red"] { color: #962e24; }

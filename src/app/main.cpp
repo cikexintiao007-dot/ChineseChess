@@ -14,6 +14,7 @@
 //-------------------------------------------------
 
 #include <QApplication>
+#include "ui/AccountDialog.h"
 #include "ui/ChooseMainWindow.h"
 #include "ui/GameTheme.h"
 
@@ -55,7 +56,9 @@ int main(int argc, char *argv[])
     a.setApplicationName(QStringLiteral("ChineseChess"));
     applyGameTheme(a);
 
-    ChooseMainWindow c;
+    PlayerProfile player;
+    if (!chooseAccount(nullptr, player)) return 0;
+    ChooseMainWindow c(nullptr, player);
     c.show();
 
     return a.exec();

@@ -166,7 +166,7 @@ bool chooseChessRecord(QWidget *parent, ChessRecord &record, QString *sessionId)
     return page.exec() == QDialog::Accepted;
 }
 
-bool configureMatch(QWidget *parent, bool computer, ChessRecord &record)
+bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const QString &signedInId)
 {
     QDialog page(parent);
     page.setObjectName(QStringLiteral("matchSetupPage"));
@@ -209,6 +209,8 @@ bool configureMatch(QWidget *parent, bool computer, ChessRecord &record)
             player->addItem(QStringLiteral("访客"), QString());
             for (const auto &profile : profiles) player->addItem(profile.displayName(), profile.id);
         }
+        const int signedInRed = red->findData(signedInId);
+        if (signedInRed >= 0) red->setCurrentIndex(signedInRed);
         form->addRow(QStringLiteral("红方玩家"), red);
         form->addRow(QStringLiteral("黑方玩家"), black);
         form->addRow(profileHint);

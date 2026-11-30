@@ -17,7 +17,7 @@
 #include <QVBoxLayout>
 
 namespace {
-bool editProfile(QWidget *parent, PlayerProfile &profile)
+bool editProfile(QWidget *parent, PlayerProfile &profile, const QString &signedInId)
 {
     QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("playerEditPage"));
@@ -48,7 +48,7 @@ bool editProfile(QWidget *parent, PlayerProfile &profile)
     QObject::connect(actions, &QDialogButtonBox::accepted, &dialog, [&] {
         PlayerProfile candidate{profile.id, name->text(), avatar->currentText()};
         QString error;
-        if (PlayerProfiles::save(candidate, &error)) {
+        if (PlayerProfiles::save(candidate, &error, signedInId)) {
             profile = candidate;
             dialog.accept();
         } else {
@@ -62,7 +62,7 @@ bool editProfile(QWidget *parent, PlayerProfile &profile)
 }
 }
 
-bool choosePlayerReplay(QWidget *parent, ChessRecord &record)
+bool choosePlayerReplay(QWidget *parent, ChessRecord &record, PlayerProfile &signedInPlayer)
 {
     QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("playerProfilesPage"));
@@ -133,6 +133,17 @@ bool choosePlayerReplay(QWidget *parent, ChessRecord &record)
     QVector<PlayerProfile> profiles;
     QVector<PlayerMatch> matches;
     QVector<PlayerStanding> standings;
+    const auto refreshEdit = [&] {
+        const int row = table->currentRow();
+        if (row < 0 || row >= standings.size()) {
+            edit->setEnabled(false);
+            return;
+        }
+        const auto &selected = standings.at(row).profile;
+        const bool canEdit = !selected.registered || selected.id == signedInPlayer.id;
+        edit->setEnabled(canEdit);
+        edit->setToolTip(canEdit ? QString() : QStringLiteral("请登录对应账号后再编辑档案。"));
+    };
     const auto refreshHistory = [&] {
         games->clear();
         replay->setEnabled(false);
@@ -206,9 +217,9 @@ bool choosePlayerReplay(QWidget *parent, ChessRecord &record)
             if (entry.profile.id == selection) selected = row;
         }
         add->setEnabled(loaded);
-        edit->setEnabled(!standings.isEmpty());
         headToHead->setEnabled(standings.size() > 1);
         if (!standings.isEmpty()) table->selectRow(selected);
+        refreshEdit();
         notice->setText(!loaded ? error : profiles.isEmpty() ? QStringLiteral("还没有玩家档案。先新建两位玩家，再到本地双人对弈选择身份。")
             : QStringLiteral("本地双人对局双方均使用档案，且至少走一步才计分。胜 3 分，和 1 分，负 0 分，同分并列。"));
         {
@@ -220,14 +231,18 @@ bool choosePlayerReplay(QWidget *parent, ChessRecord &record)
     };
     QObject::connect(add, &QPushButton::clicked, &dialog, [&] {
         PlayerProfile profile;
-        if (editProfile(&dialog, profile)) refreshRanking(profile.id);
+        if (editProfile(&dialog, profile, signedInPlayer.id)) refreshRanking(profile.id);
     });
     QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
         const int row = table->currentRow();
         if (row < 0) return;
         auto profile = standings.at(row).profile;
-        if (editProfile(&dialog, profile)) refreshRanking(profile.id);
+        if (editProfile(&dialog, profile, signedInPlayer.id)) {
+            if (profile.id == signedInPlayer.id) signedInPlayer = profile;
+            refreshRanking(profile.id);
+        }
     });
+    QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, refreshEdit);
     QObject::connect(headToHead, &QPushButton::clicked, &dialog, [&] {
         const int row = table->currentRow();
         if (row < 0) return;
@@ -248,6 +263,6 @@ bool choosePlayerReplay(QWidget *parent, ChessRecord &record)
     };
     QObject::connect(replay, &QPushButton::clicked, &dialog, openMatch);
     QObject::connect(games, &QListWidget::itemDoubleClicked, &dialog, openMatch);
-    refreshRanking({});
+    refreshRanking(signedInPlayer.id);
     return dialog.exec() == QDialog::Accepted;
 }

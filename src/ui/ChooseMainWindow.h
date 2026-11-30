@@ -9,13 +9,16 @@
 #include <QWidget>
 #include "ChessBoard.h"
 #include "game/MachineGame.h"
+#include "game/PlayerProfiles.h"
 #include "game/PuzzleGame.h"
+
+class QLabel;
 
 class ChooseMainWindow : public QDialog
 {
     Q_OBJECT
 public:
-    explicit ChooseMainWindow(QWidget *parent = nullptr);
+    explicit ChooseMainWindow(QWidget *parent = nullptr, const PlayerProfile &player = {});
     virtual ~ChooseMainWindow() = default;
 
 private:
@@ -23,9 +26,13 @@ private:
     void openGame(ChessBoard *game);
     void openMatch(const ChessRecord &record, const QString &title, const QString &sessionId = {});
     void refreshContinue();
+    void refreshAccount();
     QPixmap m_sceneCache;
     QPushButton* m_buttons[4];
     QPushButton *m_continueButton = nullptr;
+    QLabel *m_accountName = nullptr;
+    QPushButton *m_accountButton = nullptr;
+    PlayerProfile m_player;
 };
 
 #endif // CHOOSEMAINWINDOW_H

@@ -10,7 +10,7 @@ class QWidget;
 
 void rememberChessRecord(const QString &path);
 bool chooseChessRecord(QWidget *parent, ChessRecord &record, QString *sessionId = nullptr);
-bool configureMatch(QWidget *parent, bool computer, ChessRecord &record);
+bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const QString &signedInId = {});
 bool choosePuzzle(QWidget *parent, PuzzleConfig &puzzle, AIDifficulty &difficulty, bool swapSides = false);
 void showChessGuide(QWidget *parent);
 

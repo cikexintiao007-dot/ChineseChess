@@ -115,6 +115,8 @@ set(chess_sources
     src/network/NetworkGame.cpp
     src/network/NetworkGame.h
 
+    src/ui/AccountDialog.cpp
+    src/ui/AccountDialog.h
     src/ui/ChessBoard.cpp
     src/ui/ChessBoard.h
     src/ui/ChessBoard.ui

@@ -5,7 +5,8 @@
 #include "core/ChessRecord.h"
 
 class QWidget;
+struct PlayerProfile;
 
-bool choosePlayerReplay(QWidget *parent, ChessRecord &record);
+bool choosePlayerReplay(QWidget *parent, ChessRecord &record, PlayerProfile &signedInPlayer);
 
 #endif

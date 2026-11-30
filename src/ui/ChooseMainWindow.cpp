@@ -4,6 +4,7 @@
 // SPDX-Author: XMuli <xmulitech@gmail.com>
 
 #include "ChooseMainWindow.h"
+#include "AccountDialog.h"
 #include "GameTheme.h"
 #include "LanRoomDialog.h"
 #include "network/NetworkGame.h"
@@ -19,13 +20,15 @@
 
 #include <QApplication>
 #include <QDialog>
+#include <QFrame>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QScreen>
 #include <QSizePolicy>
 
-ChooseMainWindow::ChooseMainWindow(QWidget *parent) : QDialog(parent)
+ChooseMainWindow::ChooseMainWindow(QWidget *parent, const PlayerProfile &player)
+    : QDialog(parent), m_player(player)
 {
     setObjectName(QStringLiteral("gameMenu"));
     setWindowTitle(QStringLiteral("中国象棋"));
@@ -38,12 +41,37 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent) : QDialog(parent)
     setWindowIcon(QIcon(":/images/chess.svg"));
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(28, 28, 28, 28);
-    layout->setSpacing(24);
+    layout->setSpacing(16);
 
     auto* title = new QLabel(QStringLiteral("中国象棋"), this);
     title->setObjectName(QStringLiteral("menuTitle"));
     title->setAlignment(Qt::AlignCenter);
     layout->addWidget(title);
+
+    auto *accountCard = new QFrame(this);
+    accountCard->setObjectName(QStringLiteral("controlCard"));
+    auto *accountLayout = new QHBoxLayout(accountCard);
+    accountLayout->setContentsMargins(12, 5, 5, 5);
+    m_accountName = new QLabel(accountCard);
+    m_accountName->setObjectName(QStringLiteral("menuAccountName"));
+    m_accountName->setTextFormat(Qt::PlainText);
+    m_accountName->setWordWrap(true);
+    m_accountButton = new QPushButton(accountCard);
+    m_accountButton->setObjectName(QStringLiteral("menuAccountButton"));
+    m_accountButton->setAutoDefault(false);
+    m_accountButton->setCursor(Qt::PointingHandCursor);
+    accountLayout->addWidget(m_accountName, 1);
+    accountLayout->addWidget(m_accountButton);
+    layout->addWidget(accountCard);
+    refreshAccount();
+    connect(m_accountButton, &QPushButton::clicked, this, [this] {
+        if (m_player.id.isEmpty()) {
+            if (!chooseAccount(this, m_player)) return;
+        } else {
+            m_player = {};
+        }
+        refreshAccount();
+    });
 
     auto* buttonLayout = new QVBoxLayout();
     buttonLayout->setSpacing(12);
@@ -79,7 +107,9 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent) : QDialog(parent)
     layout->addLayout(secondaryActions);
     connect(profiles, &QPushButton::clicked, this, [this] {
         ChessRecord record;
-        if (choosePlayerReplay(this, record)) openGame(new ReplayGame(record));
+        const bool replay = choosePlayerReplay(this, record, m_player);
+        refreshAccount();
+        if (replay) openGame(new ReplayGame(record));
     });
     connect(swap, &QPushButton::clicked, this, [this] {
         PuzzleConfig puzzle;
@@ -138,7 +168,7 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent) : QDialog(parent)
 
     connect(m_buttons[0], &QPushButton::clicked, this, [this] {
         ChessRecord record;
-        if (configureMatch(this, false, record))
+        if (configureMatch(this, false, record, m_player.id))
             openMatch(record, QStringLiteral("玩家自己对战"));
     });
     connect(m_buttons[1], &QPushButton::clicked, this, [this] {
@@ -157,6 +187,13 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent) : QDialog(parent)
         game->enableSessionSaving();
         openGame(game);
     });
+}
+
+void ChooseMainWindow::refreshAccount()
+{
+    const bool signedIn = !m_player.id.isEmpty();
+    m_accountName->setText(signedIn ? m_player.displayName() : QStringLiteral("访客"));
+    m_accountButton->setText(signedIn ? QStringLiteral("退出登录") : QStringLiteral("登录 / 注册"));
 }
 
 void ChooseMainWindow::refreshContinue()
