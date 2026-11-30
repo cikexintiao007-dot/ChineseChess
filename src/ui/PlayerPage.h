@@ -7,6 +7,9 @@
 class QWidget;
 struct PlayerProfile;
 
-bool choosePlayerReplay(QWidget *parent, ChessRecord &record, PlayerProfile &signedInPlayer);
+enum class PlayerPageAction { Closed, Replay, StartRatedMatch };
+
+PlayerPageAction showPlayerRanking(QWidget *parent, ChessRecord &record, PlayerProfile &signedInPlayer);
+PlayerPageAction showPlayerStats(QWidget *parent, ChessRecord &record, const PlayerProfile &signedInPlayer);
 
 #endif

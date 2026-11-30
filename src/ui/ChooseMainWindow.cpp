@@ -52,10 +52,10 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent, const PlayerProfile &player)
     accountCard->setObjectName(QStringLiteral("controlCard"));
     auto *accountLayout = new QHBoxLayout(accountCard);
     accountLayout->setContentsMargins(12, 5, 5, 5);
-    m_accountName = new QLabel(accountCard);
+    m_accountName = new QPushButton(accountCard);
     m_accountName->setObjectName(QStringLiteral("menuAccountName"));
-    m_accountName->setTextFormat(Qt::PlainText);
-    m_accountName->setWordWrap(true);
+    m_accountName->setAutoDefault(false);
+    m_accountName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     m_accountButton = new QPushButton(accountCard);
     m_accountButton->setObjectName(QStringLiteral("menuAccountButton"));
     m_accountButton->setAutoDefault(false);
@@ -64,13 +64,19 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent, const PlayerProfile &player)
     accountLayout->addWidget(m_accountButton);
     layout->addWidget(accountCard);
     refreshAccount();
+    connect(m_accountName, &QPushButton::clicked, this, [this] {
+        ChessRecord record;
+        const auto action = showPlayerStats(this, record, m_player);
+        openPlayerPageResult(action, record);
+    });
     connect(m_accountButton, &QPushButton::clicked, this, [this] {
-        if (m_player.id.isEmpty()) {
-            if (!chooseAccount(this, m_player)) return;
-        } else {
+        if (!m_player.id.isEmpty()) {
             m_player = {};
+            refreshAccount();
+            close();
+            return;
         }
-        refreshAccount();
+        if (chooseAccount(this, m_player)) refreshAccount();
     });
 
     auto* buttonLayout = new QVBoxLayout();
@@ -107,9 +113,9 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent, const PlayerProfile &player)
     layout->addLayout(secondaryActions);
     connect(profiles, &QPushButton::clicked, this, [this] {
         ChessRecord record;
-        const bool replay = choosePlayerReplay(this, record, m_player);
+        const auto action = showPlayerRanking(this, record, m_player);
         refreshAccount();
-        if (replay) openGame(new ReplayGame(record));
+        openPlayerPageResult(action, record);
     });
     connect(swap, &QPushButton::clicked, this, [this] {
         PuzzleConfig puzzle;
@@ -192,8 +198,19 @@ ChooseMainWindow::ChooseMainWindow(QWidget *parent, const PlayerProfile &player)
 void ChooseMainWindow::refreshAccount()
 {
     const bool signedIn = !m_player.id.isEmpty();
-    m_accountName->setText(signedIn ? m_player.displayName() : QStringLiteral("访客"));
+    const QString name = signedIn ? QStringLiteral("我的战绩 · %1").arg(m_player.displayName()) : QStringLiteral("访客");
+    m_accountName->setText(QString(name).replace('&', QStringLiteral("&&")));
+    m_accountName->setAccessibleName(name);
+    m_accountName->setEnabled(signedIn);
+    m_accountName->setCursor(signedIn ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    m_accountName->setToolTip(signedIn ? QStringLiteral("<qt>%1</qt>").arg(name.toHtmlEscaped()) : QString());
     m_accountButton->setText(signedIn ? QStringLiteral("退出登录") : QStringLiteral("登录 / 注册"));
+}
+
+void ChooseMainWindow::openPlayerPageResult(PlayerPageAction action, const ChessRecord &record)
+{
+    if (action == PlayerPageAction::Replay) openGame(new ReplayGame(record));
+    else if (action == PlayerPageAction::StartRatedMatch) openMatch(record, QStringLiteral("本机计分对局"));
 }
 
 void ChooseMainWindow::refreshContinue()

@@ -30,6 +30,7 @@ struct PlayerStanding
     int wins = 0;
     int draws = 0;
     int losses = 0;
+    int rank = 0;
     int points() const { return 3 * wins + draws; }
     int games() const { return wins + draws + losses; }
 };

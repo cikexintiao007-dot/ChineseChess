@@ -12,7 +12,7 @@
 #include "game/PlayerProfiles.h"
 #include "game/PuzzleGame.h"
 
-class QLabel;
+enum class PlayerPageAction;
 
 class ChooseMainWindow : public QDialog
 {
@@ -25,12 +25,13 @@ private:
     void paintEvent(QPaintEvent* event) override;
     void openGame(ChessBoard *game);
     void openMatch(const ChessRecord &record, const QString &title, const QString &sessionId = {});
+    void openPlayerPageResult(PlayerPageAction action, const ChessRecord &record);
     void refreshContinue();
     void refreshAccount();
     QPixmap m_sceneCache;
     QPushButton* m_buttons[4];
     QPushButton *m_continueButton = nullptr;
-    QLabel *m_accountName = nullptr;
+    QPushButton *m_accountName = nullptr;
     QPushButton *m_accountButton = nullptr;
     PlayerProfile m_player;
 };

@@ -36,6 +36,7 @@
 #include "game/GameSession.h"
 #include "game/PlayerProfiles.h"
 #include "ui/AccountDialog.h"
+#include "ui/PlayerPage.h"
 #include <QTabWidget>
 #include <QSlider>
 #include <QTableWidget>
@@ -285,6 +286,169 @@ void verifySwapChallenge(ChooseMainWindow &menu)
     require(QTest::qWaitFor([&] { return menu.isVisible(); }, 1000), "swap challenge did not return to menu");
 }
 
+void verifyFirstRatedSetup(ChooseMainWindow &menu)
+{
+    const QString appName = QCoreApplication::applicationName();
+    QCoreApplication::setApplicationName(appName + QStringLiteral("-first-rated"));
+    PlayerProfile account;
+    const bool registered = PlayerProfiles::registerAccount(QStringLiteral("FirstRated"), QStringLiteral("first-rated-2026"),
+        QStringLiteral("初来棋手"), account);
+    bool createdOpponent = false;
+    bool returnedToStats = false;
+    if (registered) {
+        QTimer::singleShot(0, &menu, [&] {
+            auto *page = menu.findChild<QDialog *>("playerStatsPage");
+            if (!page) return;
+            auto *start = page->findChild<QPushButton *>("playerStatsStart");
+            if (start && start->text() == QStringLiteral("添加对手并开局")) {
+                QTimer::singleShot(0, page, [&] {
+                    auto *edit = page->findChild<QDialog *>("playerEditPage");
+                    if (!edit) return;
+                    edit->findChild<QLineEdit *>("playerNickname")->setText(QStringLiteral("同桌棋友"));
+                    QTimer::singleShot(0, page, [&] {
+                        auto *setup = page->findChild<QDialog *>("matchSetupPage");
+                        if (!setup) return;
+                        auto *red = setup->findChild<QComboBox *>("matchRedProfile");
+                        auto *black = setup->findChild<QComboBox *>("matchBlackProfile");
+                        createdOpponent = red->currentData().toString() == account.id && black->count() == 2
+                            && black->currentText().contains(QStringLiteral("同桌棋友"));
+                        setup->reject();
+                    });
+                    edit->findChild<QPushButton *>("playerSaveButton")->click();
+                });
+                start->click();
+                returnedToStats = page->isVisible() && start->text() == QStringLiteral("开始计分对局");
+            }
+            page->reject();
+        });
+        ChessRecord record;
+        showPlayerStats(&menu, record, account);
+    }
+    QCoreApplication::setApplicationName(appName);
+    require(registered && createdOpponent && returnedToStats, "first rated match did not create and select an opponent");
+}
+
+void verifyPersonalStats(ChooseMainWindow &menu, const PlayerProfile &account, const QString &output)
+{
+    auto *accountButton = menu.findChild<QPushButton *>("menuAccountName");
+    auto *rankingButton = menu.findChild<QPushButton *>("menuPlayersButton");
+    require(accountButton && accountButton->isEnabled() && rankingButton, "personal stats entry is missing");
+    bool emptyState = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerStatsPage");
+        if (!page) return;
+        emptyState = page->findChild<QLabel *>("playerStatsRank")->text() == QStringLiteral("—")
+            && page->findChild<QLabel *>("playerStatsWinRate")->text() == QStringLiteral("—")
+            && !page->findChild<QListWidget *>("playerStatsRecent")->isVisible()
+            && page->findChild<QPushButton *>("playerStatsStart")->isEnabled();
+        page->grab().save(output + "player-stats-empty.png");
+        page->reject();
+    });
+    accountButton->click();
+    require(emptyState, "new account did not have an actionable empty stats page");
+
+    bool located = false;
+    bool ratedSetup = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerProfilesPage");
+        if (!page) return;
+        auto *table = page->findChild<QTableWidget *>("playerStandings");
+        auto *tabs = page->findChild<QTabWidget *>("playerTabs");
+        page->findChild<QPushButton *>("playerSourceButton")->click();
+        page->findChild<QPushButton *>("playerRankLocate")->click();
+        auto *startRated = page->findChild<QPushButton *>("playerRankStart");
+        const int row = table->currentRow();
+        located = row >= 0 && tabs->tabText(0) == QStringLiteral("本机积分榜")
+            && table->item(row, 0)->text() == QStringLiteral("—")
+            && table->item(row, 1)->text().endsWith(QStringLiteral("（你）")) && startRated->isVisible();
+        if (located) {
+            QTimer::singleShot(0, page, [&] {
+                auto *setup = page->findChild<QDialog *>("matchSetupPage");
+                if (!setup) return;
+                auto *red = setup->findChild<QComboBox *>("matchRedProfile");
+                auto *black = setup->findChild<QComboBox *>("matchBlackProfile");
+                auto *start = setup->findChild<QPushButton *>("matchSetupStart");
+                const int opponent = black->currentIndex();
+                const bool preselected = red->currentData().toString() == account.id && black->currentIndex() >= 0
+                    && black->currentData().toString() != account.id && black->findData(QString()) == -1;
+                black->setCurrentIndex(black->findData(account.id));
+                const bool blockedSamePlayer = !start->isEnabled();
+                black->setCurrentIndex(opponent);
+                ratedSetup = preselected && blockedSamePlayer && start->isEnabled();
+                if (ratedSetup) start->click();
+                else setup->reject();
+            });
+            startRated->click();
+        }
+        if (page->isVisible()) page->reject();
+    });
+    rankingButton->click();
+    const auto visibleBoard = [] {
+        for (auto *window : QApplication::topLevelWidgets())
+            if (auto *board = qobject_cast<ChessBoard *>(window); board && board->isVisible()) return board;
+        return static_cast<ChessBoard *>(nullptr);
+    };
+    auto *board = visibleBoard();
+    require(located && ratedSetup && board && board->gameRecord().redPlayerId == account.id,
+            "rank locator did not start a real rated match for the current account");
+    humanMove(*board);
+    QTimer::singleShot(0, board, [board] {
+        if (auto *confirmation = board->findChild<QMessageBox *>()) confirmation->button(QMessageBox::Yes)->click();
+    });
+    board->findChild<QPushButton *>("resignButton")->click();
+    waitForResult(*board)->findChild<QPushButton *>("resultReview")->click();
+    const auto finished = board->gameRecord();
+    require(finished.outcome == 1 && !finished.blackPlayerId.isEmpty(), "rated match did not record the result and opponent");
+    board->close();
+    require(QTest::qWaitFor([&] { return menu.isVisible(); }, 1000), "rated match did not return to the lobby");
+    for (int outcome : {3, 3, 2, 2, 1}) {
+        auto fixture = finished;
+        fixture.outcome = outcome;
+        if (outcome == 3) fixture.reason = QStringLiteral("双方同意和棋");
+        else if (outcome == 2) fixture.reason = QStringLiteral("红方认输");
+        require(GameSession::save(GameSession::newId(), fixture, nullptr), "could not save a personal stats fixture");
+    }
+
+    int ownRank = 0;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerProfilesPage");
+        if (!page) return;
+        auto *table = page->findChild<QTableWidget *>("playerStandings");
+        table->selectRow(0);
+        page->findChild<QPushButton *>("playerRankLocate")->click();
+        const int row = table->currentRow();
+        if (row >= 0 && table->item(row, 1)->text().endsWith(QStringLiteral("（你）")))
+            ownRank = table->item(row, 0)->text().toInt();
+        page->reject();
+    });
+    rankingButton->click();
+
+    bool showedPersonalResults = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerStatsPage");
+        if (!page) return;
+        auto *recent = page->findChild<QListWidget *>("playerStatsRecent");
+        auto *replay = page->findChild<QPushButton *>("playerStatsReplay");
+        showedPersonalResults = ownRank > 0 && page->findChild<QLabel *>("playerStatsRank")->text().toInt() == ownRank
+            && page->findChild<QLabel *>("playerStatsPoints")->text() == QStringLiteral("8")
+            && page->findChild<QLabel *>("playerStatsWinRate")->text() == QStringLiteral("33%")
+            && page->findChild<QLabel *>("playerStatsOutcomes")->text() == QStringLiteral("2 / 2 / 2")
+            && recent && recent->count() == 5 && replay && replay->isVisible();
+        if (showedPersonalResults) {
+            page->grab().save(output + "player-stats.png");
+            replay->click();
+        }
+        if (page->isVisible()) page->reject();
+    });
+    accountButton->click();
+    auto *replay = dynamic_cast<ReplayGame *>(visibleBoard());
+    require(showedPersonalResults && replay && replay->gameRecord().redPlayerId == account.id,
+            "personal stats did not show the correct totals, rank, five recent games and replay");
+    replay->close();
+    require(QTest::qWaitFor([&] { return menu.isVisible(); }, 1000), "personal replay did not return to the lobby");
+    std::cout << "PASS personal stats, rank lookup, rated match and personal replay" << std::endl;
+}
+
 void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QString &output)
 {
     const QString username = QStringLiteral("ChessFan");
@@ -294,8 +458,8 @@ void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QSt
     require(PlayerProfiles::load(legacyProfiles) && !legacyProfiles.isEmpty(), "legacy profiles missing");
     const auto legacyMatchCount = PlayerProfiles::ratedMatches(legacyProfiles).size();
     auto *accountButton = menu.findChild<QPushButton *>("menuAccountButton");
-    auto *accountName = menu.findChild<QLabel *>("menuAccountName");
-    require(accountButton && accountName && accountName->text() == QStringLiteral("访客"),
+    auto *accountName = menu.findChild<QPushButton *>("menuAccountName");
+    require(accountButton && accountName && !accountName->isEnabled() && accountName->text() == QStringLiteral("访客"),
             "lobby did not start as guest");
 
     bool mismatchRejected = false;
@@ -343,6 +507,7 @@ void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QSt
     });
     localMode->click();
     require(selectedAccount, "local match did not preselect the signed-in player");
+    verifyPersonalStats(menu, registered, output);
 
     registered.name = QStringLiteral("棋友新名");
     QString error;
@@ -358,11 +523,21 @@ void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QSt
     profilesFile.close();
     require(!stored.contains(password.toUtf8()), "plaintext password reached the account store");
 
-    accountButton->click();
-    require(accountName->text() == QStringLiteral("访客"), "logout did not clear the session");
+    const bool quitOnLastWindowClosed = QApplication::quitOnLastWindowClosed();
+    QApplication::setQuitOnLastWindowClosed(true);
+    QTimer quitTimeout;
+    quitTimeout.setSingleShot(true);
+    QObject::connect(&quitTimeout, &QTimer::timeout, [] { QApplication::exit(1); });
+    quitTimeout.start(2000);
+    QTimer::singleShot(0, accountButton, &QPushButton::click);
+    const int exitCode = QApplication::exec();
+    quitTimeout.stop();
+    QApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
+    require(exitCode == 0 && !menu.isVisible(), "logout did not close the lobby and exit the application");
+    require(!accountName->isEnabled() && accountName->text() == QStringLiteral("访客"), "logout did not clear the session");
     bool wrongPasswordRejected = false;
     QTimer::singleShot(0, &menu, [&] {
-        auto *dialog = menu.findChild<QDialog *>("accountDialog");
+        auto *dialog = QApplication::activeModalWidget();
         if (!dialog) return;
         auto *submit = dialog->findChild<QPushButton *>("accountSubmit");
         auto *secret = dialog->findChild<QLineEdit *>("accountPassword");
@@ -376,10 +551,9 @@ void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QSt
         secret->setText(password);
         submit->click();
     });
-    accountButton->click();
-    require(wrongPasswordRejected && accountName->text().contains(registered.name)
-                && accountButton->text() == QStringLiteral("退出登录"), "stored credentials failed to sign in");
-    accountButton->click();
+    PlayerProfile signedIn;
+    require(chooseAccount(nullptr, signedIn) && wrongPasswordRejected && signedIn.id == registered.id
+                && signedIn.name == registered.name, "stored credentials failed to sign in after logout");
 
     PlayerProfile guest = registered;
     QTimer::singleShot(0, &menu, [] {
@@ -390,7 +564,56 @@ void verifyAccountFlow(ChooseMainWindow &menu, QPushButton *localMode, const QSt
     std::cout << "PASS registration, credential validation, legacy profiles, match identity and logout" << std::endl;
 }
 
-void verifyPlayerRanking(ChooseMainWindow &menu, QPushButton *localMode)
+void verifyExampleRanking(ChooseMainWindow &menu, const QString &output)
+{
+    bool openedExample = false;
+    bool switchedSources = false;
+    bool hasExampleHistory = false;
+    const auto archives = GameSession::files(true);
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerProfilesPage");
+        if (!page) return;
+        auto *tabs = page->findChild<QTabWidget *>("playerTabs");
+        auto *source = page->findChild<QPushButton *>("playerSourceButton");
+        auto *table = page->findChild<QTableWidget *>("playerStandings");
+        auto *edit = page->findChild<QPushButton *>("playerEditButton");
+        auto *headToHead = page->findChild<QPushButton *>("playerHeadToHeadButton");
+        if (tabs && source && table && edit && headToHead && table->rowCount() == 6) {
+            openedExample = tabs->tabText(0) == QStringLiteral("示例积分榜") && !edit->isEnabled()
+                && table->item(0, 2)->text() == QStringLiteral("10") && table->item(5, 6)->text() == QStringLiteral("3");
+            source->click();
+            switchedSources = tabs->tabText(0) == QStringLiteral("本机积分榜") && table->rowCount() == 0;
+            source->click();
+            switchedSources = switchedSources && tabs->tabText(0) == QStringLiteral("示例积分榜") && table->rowCount() == 6;
+            page->grab().save(output + "player-ranking-example.png");
+            page->resize(430, 380);
+            headToHead->click();
+            auto *games = page->findChild<QListWidget *>("headToHeadMatches");
+            auto *summary = page->findChild<QLabel *>("headToHeadSummary");
+            auto *replay = page->findChild<QPushButton *>("headToHeadReplay");
+            if (games && summary && replay && games->count() == 2 && replay->isEnabled()) {
+                hasExampleHistory = page->size() == QSize(430, 380) && tabs->tabText(1) == QStringLiteral("示例交手")
+                    && summary->text().contains(QStringLiteral("2 场交手"));
+                page->grab().save(output + "player-history-example.png");
+                games->setCurrentRow(1);
+                replay->click();
+                if (!page->isVisible()) return;
+            }
+        }
+        page->reject();
+    });
+    ChessRecord record;
+    PlayerProfile guest;
+    require(showPlayerRanking(&menu, record, guest) == PlayerPageAction::Replay && openedExample && switchedSources && hasExampleHistory,
+            "example leaderboard, source switch or match history is unavailable");
+    require(record.mode == QStringLiteral("示例对局") && record.outcome == 3 && record.moves.size() == 8 && record.validate(),
+            "the selected example game did not produce a valid replay");
+    QVector<PlayerProfile> profiles;
+    require(PlayerProfiles::load(profiles) && profiles.isEmpty() && GameSession::files(true) == archives,
+            "example ranking wrote local profiles or match history");
+}
+
+void verifyPlayerRanking(ChooseMainWindow &menu, QPushButton *localMode, const QString &output)
 {
     auto *entry = menu.findChild<QPushButton *>("menuPlayersButton");
     require(entry && entry->isVisible(), "players menu entry is missing");
@@ -400,6 +623,8 @@ void verifyPlayerRanking(ChooseMainWindow &menu, QPushButton *localMode)
         if (!page) return;
         auto *add = page->findChild<QPushButton *>("playerAddButton");
         auto *table = page->findChild<QTableWidget *>("playerStandings");
+        auto *source = page->findChild<QPushButton *>("playerSourceButton");
+        if (source && source->text() == QStringLiteral("切回本机")) source->click();
         if (add && table && table->rowCount() == 0) {
             for (const QString &name : {QStringLiteral("松风"), QStringLiteral("竹影")}) {
                 QTimer::singleShot(0, page, [page, name] {
@@ -410,7 +635,11 @@ void verifyPlayerRanking(ChooseMainWindow &menu, QPushButton *localMode)
                 });
                 add->click();
             }
-            created = table->rowCount() == 2 && table->item(0, 0)->text() == QStringLiteral("—");
+            const auto names = page->findChildren<QLabel *>("playerPodiumName");
+            created = table->rowCount() == 2 && table->item(0, 0)->text() == QStringLiteral("—") && names.size() == 3
+                && std::all_of(names.cbegin(), names.cend(), [](QLabel *name) {
+                    return name->accessibleName() == QStringLiteral("待上榜");
+                });
         }
         page->reject();
     });
@@ -525,6 +754,58 @@ void verifyPlayerRanking(ChooseMainWindow &menu, QPushButton *localMode)
                 replay->gameRecord().redPlayerId == red.id, "could not replay a head-to-head game");
     replay->close();
     require(QTest::qWaitFor([&] { return menu.isVisible(); }, 1000), "could not return to lobby from ranked replay");
+
+    PlayerProfile third{{}, QStringLiteral("云杉"), QStringLiteral("车")};
+    require(PlayerProfiles::save(third), "could not create a third ranked player");
+    auto thirdWin = finished;
+    thirdWin.redPlayerId = third.id;
+    require(GameSession::save(GameSession::newId(), thirdWin, nullptr), "could not save the third player's win");
+    bool podiumReady = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerProfilesPage");
+        if (!page) return;
+        auto *stage = page->findChild<QFrame *>("playerPodium");
+        auto *table = page->findChild<QTableWidget *>("playerStandings");
+        const auto names = page->findChildren<QLabel *>("playerPodiumName");
+        const auto medals = page->findChildren<QLabel *>("playerPodiumMedal");
+        const auto scores = page->findChildren<QLabel *>("playerPodiumScore");
+        if (stage && table && names.size() == 3 && medals.size() == 3 && scores.size() == 3) {
+            page->grab().save(output + "player-podium.png");
+            page->resize(430, 380);
+            QCoreApplication::processEvents();
+            page->grab().save(output + "player-podium-compact.png");
+            const auto medalPosition = [stage](QLabel *medal) { return medal->mapTo(stage, QPoint()); };
+            podiumReady = page->size() == QSize(430, 380) && stage->height() <= 128
+                && table->visualItemRect(table->item(2, 0)).bottom() < table->viewport()->height()
+                && names[0]->text() == renamed.name && names[1]->text() == third.name && names[2]->text() == black.name
+                && scores[0]->text() == QStringLiteral("4 分") && scores[1]->text() == QStringLiteral("3 分")
+                && scores[2]->text() == QStringLiteral("1 分")
+                && medalPosition(medals[1]).x() < medalPosition(medals[0]).x()
+                && medalPosition(medals[0]).x() < medalPosition(medals[2]).x()
+                && medalPosition(medals[0]).y() < medalPosition(medals[1]).y();
+        }
+        page->reject();
+    });
+    entry->click();
+    require(podiumReady, "podium ranks, scores or compact layout are wrong");
+
+    draw.redPlayerId = third.id;
+    require(GameSession::save(GameSession::newId(), draw, nullptr), "could not save the tied ranking fixture");
+    bool podiumTied = false;
+    QTimer::singleShot(0, &menu, [&] {
+        auto *page = menu.findChild<QDialog *>("playerProfilesPage");
+        if (!page) return;
+        const auto names = page->findChildren<QLabel *>("playerPodiumName");
+        const auto scores = page->findChildren<QLabel *>("playerPodiumScore");
+        if (names.size() == 3 && scores.size() == 3) {
+            podiumTied = names[0]->accessibleName().contains(renamed.name) && names[0]->accessibleName().contains(third.name)
+                && scores[0]->text() == QStringLiteral("并列 · 4 分") && names[1]->text() == QStringLiteral("待上榜")
+                && names[2]->text() == black.name && scores[2]->text() == QStringLiteral("2 分");
+        }
+        page->reject();
+    });
+    entry->click();
+    require(podiumTied, "podium did not preserve shared ranks");
 }
 
 void verifyRepetitions()
@@ -948,8 +1229,8 @@ int main(int argc, char **argv)
         std::cout << "PASS guide tabs and recent library to replay navigation" << std::endl;
         verifyTimedMatch(menu, modeButtons[0], output);
         verifySwapChallenge(menu);
-        verifyPlayerRanking(menu, modeButtons[0]);
-        verifyAccountFlow(menu, modeButtons[0], output);
+        verifyExampleRanking(menu, output);
+        verifyPlayerRanking(menu, modeButtons[0], output);
         QTimer chooseDefaults;
         QObject::connect(&chooseDefaults, &QTimer::timeout, [&output]() {
             if (auto *page = QApplication::activeModalWidget()) {
@@ -989,8 +1270,9 @@ int main(int argc, char **argv)
             require(menu.isVisible(), "return to menu failed");
         }
         chooseDefaults.stop();
+        verifyFirstRatedSetup(menu);
+        verifyAccountFlow(menu, modeButtons[0], output);
         app.setPalette(originalPalette);
-        menu.close();
         std::cout << "PASS three local modes, mode navigation, return to menu, no network controls, dark "
                      "palette, keyboard focus"
                   << std::endl;

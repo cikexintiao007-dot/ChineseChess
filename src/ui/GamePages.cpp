@@ -166,11 +166,12 @@ bool chooseChessRecord(QWidget *parent, ChessRecord &record, QString *sessionId)
     return page.exec() == QDialog::Accepted;
 }
 
-bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const QString &signedInId)
+bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const QString &signedInId, bool ratedOnly)
 {
     QDialog page(parent);
     page.setObjectName(QStringLiteral("matchSetupPage"));
-    auto *layout = pageLayout(page, computer ? QStringLiteral("人机对弈") : QStringLiteral("本地双人对弈"));
+    auto *layout = pageLayout(page, ratedOnly ? QStringLiteral("本机计分对局")
+        : computer ? QStringLiteral("人机对弈") : QStringLiteral("本地双人对弈"));
     page.resize(460, computer ? 320 : 365);
     auto *card = new QFrame(&page);
     card->setObjectName(QStringLiteral("controlCard"));
@@ -206,11 +207,13 @@ bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const Q
         level->hide();
         PlayerProfiles::load(profiles, &profileError);
         for (auto *player : {red, black}) {
-            player->addItem(QStringLiteral("访客"), QString());
+            if (!ratedOnly) player->addItem(QStringLiteral("访客"), QString());
             for (const auto &profile : profiles) player->addItem(profile.displayName(), profile.id);
         }
         const int signedInRed = red->findData(signedInId);
         if (signedInRed >= 0) red->setCurrentIndex(signedInRed);
+        if (ratedOnly && black->currentData().toString() == signedInId && black->count() > 1)
+            black->setCurrentIndex(1);
         form->addRow(QStringLiteral("红方玩家"), red);
         form->addRow(QStringLiteral("黑方玩家"), black);
         form->addRow(profileHint);
@@ -235,9 +238,11 @@ bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const Q
             const QString redId = red->currentData().toString();
             const QString blackId = black->currentData().toString();
             const bool samePlayer = !redId.isEmpty() && redId == blackId;
-            start->setEnabled(!samePlayer);
+            const bool needsAccount = ratedOnly && (signedInId.isEmpty() || (redId != signedInId && blackId != signedInId));
+            start->setEnabled(!samePlayer && !needsAccount && (!ratedOnly || (!redId.isEmpty() && !blackId.isEmpty())));
             profileHint->setText(samePlayer ? QStringLiteral("红黑双方请选择不同的玩家档案。")
-                : !profileError.isEmpty() ? QStringLiteral("无法读取玩家档案：%1。可用访客继续。").arg(profileError)
+                : !profileError.isEmpty() ? (ratedOnly ? profileError : QStringLiteral("无法读取玩家档案：%1。可用访客继续。").arg(profileError))
+                : needsAccount ? QStringLiteral("请选择当前账号执红或执黑，再为另一方选择对手。")
                 : profiles.size() < 2 ? QStringLiteral("可先以访客对弈。到大厅的“玩家与排行”创建两份档案即可开始计分。")
                 : redId.isEmpty() || blackId.isEmpty() ? QStringLiteral("有访客参加的对局可以保存棋谱，战绩不计分。")
                 : QStringLiteral("本局至少走一步并结束后，将计入两位玩家的本机积分。"));
@@ -247,7 +252,7 @@ bool configureMatch(QWidget *parent, bool computer, ChessRecord &record, const Q
         updateProfiles();
     }
     time->setFocus();
-    if (page.exec() != QDialog::Accepted) return false;
+    if (page.exec() != QDialog::Accepted || (ratedOnly && !start->isEnabled())) return false;
     record.computer = computer;
     record.aiRed = computer && side->currentIndex() == 1;
     record.flipped = record.aiRed;

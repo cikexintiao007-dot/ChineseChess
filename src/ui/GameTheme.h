@@ -130,6 +130,89 @@ inline void applyGameTheme(QApplication& application)
         QDialog#accountDialog QPushButton#accountSubmit:hover { background: #743a24; }
         QDialog#accountDialog QPushButton#accountSubmit:focus { border: 2px solid #5a301b; }
         QDialog#accountDialog QPushButton#accountSubmit:disabled { background: #eee2ce; color: #755b42; }
+        QPushButton#menuAccountName {
+            text-align: left; padding: 5px 8px; background: transparent; border-color: transparent;
+            color: #733e28; font-weight: 700;
+        }
+        QPushButton#menuAccountName:enabled:hover { background: #f6e5ca; border-color: #c9a87a; }
+        QPushButton#menuAccountName:enabled:focus { border-color: #8a522c; }
+        QPushButton#menuAccountName:disabled { color: #684b37; font-weight: 400; }
+        QTabWidget#playerTabs::pane { border: 1px solid #c6a982; border-radius: 8px; background: #fbf1e1; }
+        QTabWidget#playerTabs QTabBar::tab {
+            background: #eedec6; color: #67452f; border: 1px solid #c6a982;
+            border-top-left-radius: 7px; border-top-right-radius: 7px; padding: 6px 14px; margin-right: 3px;
+        }
+        QTabWidget#playerTabs QTabBar::tab:selected { background: #873f2d; color: #fff5df; border-color: #873f2d; }
+        QPushButton#playerPageBack, QPushButton#playerSourceButton { padding: 5px 10px; }
+        QPushButton#playerSourceButton { color: #40533c; background: #e9eddf; border-color: #a7ad8f; }
+        QPushButton#playerSourceButton:hover { background: #f2f4e8; border-color: #687a58; }
+        QPushButton#playerSourceButton:pressed { background: #dbe2ce; }
+        QPushButton#playerSourceButton:focus { border-color: #40533c; }
+        QFrame#playerPodium {
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #643a30,stop:0.54 #452822,stop:1 #59352a);
+            border: 1px solid #a57754; border-radius: 9px;
+        }
+        QLabel#playerPodiumMedal { font-size: 15px; font-weight: 700; color: #35241d; }
+        QLabel#playerPodiumMedal[rank="1"] {
+            font-size: 19px; border: 2px solid #ffdf96; border-radius: 18px;
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #fff3be,stop:1 #d6a045);
+        }
+        QLabel#playerPodiumMedal[rank="2"] {
+            border: 2px solid #e7ddd5; border-radius: 15px;
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #faf2eb,stop:1 #b6aaa3);
+        }
+        QLabel#playerPodiumMedal[rank="3"] {
+            border: 2px solid #edc5a3; border-radius: 14px;
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #f4cfac,stop:1 #bf8765);
+        }
+        QFrame#playerPodiumStep { border-radius: 6px; }
+        QFrame#playerPodiumStep[rank="1"] {
+            border: 1px solid #e8b96b; border-top: 2px solid #ffe7ac;
+            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #fbe3ab,stop:1 #daae73);
+        }
+        QFrame#playerPodiumStep[rank="2"] {
+            border: 1px solid #c9bbb1; border-top: 2px solid #f1e7df;
+            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #eee4da,stop:1 #c6b6a8);
+        }
+        QFrame#playerPodiumStep[rank="3"] {
+            border: 1px solid #d4a88a; border-top: 2px solid #f2ceae;
+            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #edc4a2,stop:1 #cb9a7c);
+        }
+        QLabel#playerPodiumName { color: #38241d; font-size: 14px; font-weight: 700; }
+        QLabel#playerPodiumScore { color: #543429; font-size: 12px; }
+        QTableWidget#playerStandings {
+            background: #fff8ec; alternate-background-color: #f7ead8; color: #4c2f1e;
+            border: 1px solid #c6a982; selection-background-color: #873f2d; selection-color: #fff5df;
+        }
+        QTableWidget#playerStandings QHeaderView::section {
+            background: #efdfc6; color: #5e3d29; border: none; border-bottom: 1px solid #d6bb98;
+            padding: 4px 8px; font-weight: 700;
+        }
+        QLabel#playerRankNotice { color: #684b37; font-size: 12px; }
+        QLabel#headToHeadSummary {
+            background: #efdfc6; border: 1px solid #d6bb98; border-radius: 6px; padding: 6px 9px;
+        }
+        QListWidget#headToHeadMatches {
+            background: #fff8ec; color: #4c2f1e; border: 1px solid #c6a982;
+            selection-background-color: #873f2d; selection-color: #fff5df;
+        }
+        QListWidget#headToHeadMatches::item { padding: 6px 8px; }
+        QPushButton#playerRankLocate { color: #40533c; background: #e9eddf; border-color: #a7ad8f; }
+        QPushButton#playerRankLocate:hover { background: #f2f4e8; border-color: #687a58; }
+        QPushButton#playerRankLocate:focus { border-color: #40533c; }
+        QPushButton#playerRankStart { padding: 4px 8px; }
+        QLabel#playerStatsName { color: #573321; font-size: 20px; font-weight: 700; }
+        QFrame#playerStatsMetrics { background: #f9ebd3; border: 1px solid #c6a982; border-radius: 8px; }
+        QLabel#playerStatsMetricLabel, QLabel#playerStatsNotice { color: #684b37; font-size: 12px; }
+        QLabel#playerStatsRank, QLabel#playerStatsPoints, QLabel#playerStatsWinRate, QLabel#playerStatsOutcomes {
+            color: #873f2d; font-size: 18px; font-weight: 700;
+        }
+        QLabel#playerStatsRecentTitle { font-weight: 700; }
+        QListWidget#playerStatsRecent {
+            background: #fff8ec; color: #4c2f1e; border: 1px solid #c6a982;
+            selection-background-color: #873f2d; selection-color: #fff5df;
+        }
+        QListWidget#playerStatsRecent::item { padding: 5px 8px; }
         QDialog#gameMenu > QPushButton#menuContinueButton:enabled {
             background: #8e482c; color: #fff7e9; padding: 8px;
         }

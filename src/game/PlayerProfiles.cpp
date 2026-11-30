@@ -309,5 +309,16 @@ QVector<PlayerStanding> PlayerProfiles::standings(const QVector<PlayerProfile> &
         if (a.points() != b.points()) return a.points() > b.points();
         return a.profile.name < b.profile.name;
     });
+    int rank = 0;
+    int lastPoints = -1;
+    for (int index = 0; index < results.size() && results[index].games(); ++index) {
+        auto &entry = results[index];
+        const int points = entry.points();
+        if (points != lastPoints) {
+            rank = index + 1;
+            lastPoints = points;
+        }
+        entry.rank = rank;
+    }
     return results;
 }
